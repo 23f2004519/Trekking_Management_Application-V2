@@ -1,0 +1,31 @@
+from flask import Flask
+from config import Config
+from extensions import db, bcrypt, jwt, cors
+
+
+def create_app():
+    app = Flask(__name__)
+
+    app.config.from_object(Config)                               # loads all application configurations from config.py
+
+    # initialize flask extensions
+    db.init_app(app)
+    bcrypt.init_app(app)
+    jwt.init_app(app)
+    cors.init_app(app, resources={r"/api/*": {"origins": "*"}})   # allow frontend to access backend API
+
+    # Import all models so SQLAlchemy can detect them
+    with app.app_context():
+        from models import User, StaffProfile, Trek, Booking
+
+    # for checking 
+    @app.route("/api/health")
+    def health_check():
+        return {"status": "ok", "message": "TrekMate API is running!"}, 200
+
+    return app
+
+
+if __name__ == "__main__":
+    app = create_app()
+    app.run(debug=True, port=5000)
