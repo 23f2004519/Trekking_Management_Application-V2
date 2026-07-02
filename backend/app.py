@@ -1,7 +1,7 @@
 from flask import Flask
 from config import Config
 from extensions import db, bcrypt, jwt, cors
-
+from routes.auth import auth_bp
 
 def create_app():
     app = Flask(__name__)
@@ -17,6 +17,9 @@ def create_app():
     # Import all models so SQLAlchemy can detect them
     with app.app_context():
         from models import User, StaffProfile, Trek, Booking
+
+    # Register authentication routes
+    app.register_blueprint(auth_bp, url_prefix="/api/auth")
 
     # for checking 
     @app.route("/api/health")
