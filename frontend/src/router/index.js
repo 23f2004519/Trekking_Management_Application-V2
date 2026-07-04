@@ -13,6 +13,18 @@ import StaffDashboard from "../views/staff/StaffDashboard.vue";
 // Trekker page
 import TrekkerDashboard from "../views/trekker/TrekkerDashboard.vue";
 
+// Manage Trek page
+import ManageTreks from '../views/admin/ManageTreks.vue'
+
+// Manage Staff page
+import ManageStaff from '../views/admin/ManageStaff.vue'
+
+// Manage Users
+import ManageUsers from '../views/admin/ManageUsers.vue'
+
+// Manage Bookings
+import ManageBookings from '../views/admin/ManageBookings.vue'
+
 // Define all application routes
 const routes = [
   // Open login page by default
@@ -40,6 +52,34 @@ const routes = [
       role: "admin",
     },
   },
+
+  // Manage Treks
+  {
+  path: '/admin/treks',
+  component: ManageTreks,
+  meta: { requiresAuth: true, role: 'admin' }
+  },
+
+  // Manage Staff
+  {
+  path: '/admin/staff',
+  component: ManageStaff,
+  meta: { requiresAuth: true, role: 'admin' }
+},
+
+// Manage Users
+{
+  path: '/admin/users',
+  component: ManageUsers,
+  meta: { requiresAuth: true, role: 'admin' }
+},
+
+// Manage Bookings
+{
+  path: '/admin/bookings',
+  component: ManageBookings,
+  meta: { requiresAuth: true, role: 'admin' }
+},
 
   // Staff dashboard
   {
