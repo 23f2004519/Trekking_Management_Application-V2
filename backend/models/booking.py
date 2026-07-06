@@ -32,6 +32,7 @@ class Booking(db.Model):
             "id": self.id,
             "user_id": self.user_id,
             "user_name": self.user.name if self.user else None,
+            "user_email": self.user.email if self.user else None,
             "trek_id": self.trek_id,
             "trek_name": self.trek.name if self.trek else None,
             "num_people": self.num_people,

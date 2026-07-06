@@ -86,7 +86,7 @@ const filteredUsers = computed(() => {
   if (!searchQuery.value) return users.value
   const query = searchQuery.value.toLowerCase()
   return users.value.filter(
-    (u) => u.name.toLowerCase().includes(query) || u.email.toLowerCase().includes(query)
+    (u) => u.name.toLowerCase().includes(query) || u.email.toLowerCase().includes(query) || u.id.toString().includes(query)
   )
 })
 

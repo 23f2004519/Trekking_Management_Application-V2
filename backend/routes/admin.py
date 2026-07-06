@@ -6,6 +6,7 @@ from models.trek import Trek
 from models.booking import Booking
 from models.staff import StaffProfile
 
+
 admin_bp = Blueprint("admin", __name__)
 
 
@@ -107,6 +108,7 @@ def update_trek(trek_id):
     trek.price = data.get("price", trek.price)
     trek.total_slots = data.get("total_slots", trek.total_slots)
     trek.status = data.get("status", trek.status)
+    trek.assigned_staff_id = data.get("assigned_staff_id", trek.assigned_staff_id)
 
     db.session.commit()
 
