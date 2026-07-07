@@ -11,6 +11,9 @@
         <router-link to="/trekker/bookings" class="btn btn-outline-light btn-sm me-2">
           My Bookings
         </router-link>
+        <router-link to="/trekker/profile" class="btn btn-outline-light btn-sm me-2">
+          My Profile
+        </router-link>
         <button class="btn btn-outline-light btn-sm" @click="handleLogout">Logout</button>
       </div>
     </nav>

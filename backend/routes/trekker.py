@@ -130,3 +130,32 @@ def cancel_booking(booking_id):
     db.session.commit()
 
     return jsonify({"message": "Booking cancelled successfully"}), 200
+
+
+@trekker_bp.route("/profile", methods=["GET"])
+@jwt_required()
+def get_profile():
+    user = get_trekker()
+    if not user:
+        return jsonify({"message": "Trekker access required"}), 403
+    return jsonify({"user": user.to_dict()}), 200
+
+
+@trekker_bp.route("/profile", methods=["PUT"])
+@jwt_required()
+def update_profile():
+    user = get_trekker()
+    if not user:
+        return jsonify({"message": "Trekker access required"}), 403
+
+    data = request.get_json()
+
+    # Update user profile
+    if data.get("name"):
+        user.name = data["name"]
+    if data.get("phone"):
+        user.phone = data["phone"]
+
+    db.session.commit()
+
+    return jsonify({"message": "Profile updated successfully", "user": user.to_dict()}), 200

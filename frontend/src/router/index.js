@@ -31,7 +31,8 @@ import BrowseTreks from '../views/trekker/BrowseTreks.vue'
 // My Bookings
 import MyBookings from '../views/trekker/MyBookings.vue'
 
-
+// My Profile
+import MyProfile from '../views/trekker/MyProfile.vue'
 
 // here we define all application routes
 const routes = [
@@ -117,6 +118,11 @@ const routes = [
 {
   path: '/trekker/bookings',
   component: MyBookings,
+  meta: { requiresAuth: true, role: 'trekker' }
+},
+{
+  path: '/trekker/profile',
+  component: MyProfile,
   meta: { requiresAuth: true, role: 'trekker' }
 },
 
