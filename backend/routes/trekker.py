@@ -1,0 +1,132 @@
+from flask import Blueprint, request, jsonify
+from flask_jwt_extended import jwt_required, get_jwt_identity
+from extensions import db
+from models.user import User
+from models.trek import Trek
+from models.booking import Booking
+
+trekker_bp = Blueprint("trekker", __name__)
+
+
+def get_trekker():
+    """Fetch current logged-in trekker"""
+    current_user_id = get_jwt_identity()
+    user = User.query.get(int(current_user_id))
+    if not user or user.role != "trekker":
+        return None
+    return user
+
+
+@trekker_bp.route("/treks", methods=["GET"])
+@jwt_required()
+def get_available_treks():
+    # show only open treks available for booking 
+    search = request.args.get("search", "")
+    difficulty = request.args.get("difficulty", "")
+    location = request.args.get("location", "")
+    query = Trek.query.filter_by(status="open")
+
+    # Search filter — name ya location se
+    if search:
+        query = query.filter(
+            Trek.name.ilike(f"%{search}%") | Trek.location.ilike(f"%{search}%")
+        )
+
+    if difficulty:
+        query = query.filter_by(difficulty=difficulty)
+
+    if location:
+        query = query.filter(Trek.location.ilike(f"%{location}%"))
+
+    treks = query.all()
+    return jsonify({"treks": [t.to_dict() for t in treks]}), 200
+
+
+@trekker_bp.route("/bookings", methods=["GET"])
+@jwt_required()
+def get_my_bookings():
+    user = get_trekker()
+    if not user:
+        return jsonify({"message": "Trekker access required"}), 403
+
+    bookings = Booking.query.filter_by(user_id=user.id).order_by(
+        Booking.booking_date.desc()
+    ).all()
+
+    return jsonify({"bookings": [b.to_dict() for b in bookings]}), 200
+
+
+@trekker_bp.route("/bookings", methods=["POST"])
+@jwt_required()
+def book_trek():
+    user = get_trekker()
+    if not user:
+        return jsonify({"message": "Trekker access required"}), 403
+
+    data = request.get_json()
+    trek_id = data.get("trek_id")
+    num_people = data.get("num_people", 1)
+
+    if not trek_id:
+        return jsonify({"message": "Trek ID is required"}), 400
+
+    trek = Trek.query.get(trek_id)
+    if not trek:
+        return jsonify({"message": "Trek not found"}), 404
+
+    
+    if trek.status != "open":
+        return jsonify({"message": "This trek is not open for booking"}), 400
+
+
+    if trek.available_slots < num_people:
+        return jsonify({"message": "Not enough slots available"}), 400
+
+    
+    existing_booking = Booking.query.filter_by(
+        user_id=user.id, trek_id=trek_id
+    ).first()
+    if existing_booking:
+        return jsonify({"message": "You have already booked this trek"}), 409
+
+    total_amount = trek.price * num_people
+
+    booking = Booking(
+        user_id=user.id,
+        trek_id=trek_id,
+        num_people=num_people,
+        total_amount=total_amount,
+        booking_status="booked",
+        payment_status="pending",
+    )
+
+    # Reduce available slots after successful booking
+    trek.available_slots -= num_people
+
+    db.session.add(booking)
+    db.session.commit()
+
+    return jsonify({"message": "Trek booked successfully!", "booking": booking.to_dict()}), 201
+
+
+@trekker_bp.route("/bookings/<int:booking_id>/cancel", methods=["PUT"])
+@jwt_required()
+def cancel_booking(booking_id):
+    user = get_trekker()
+    if not user:
+        return jsonify({"message": "Trekker access required"}), 403
+
+    booking = Booking.query.filter_by(id=booking_id, user_id=user.id).first()
+    if not booking:
+        return jsonify({"message": "Booking not found"}), 404
+
+    if booking.booking_status == "cancelled":
+        return jsonify({"message": "Booking is already cancelled"}), 400
+
+    # Increase available slots
+    booking.booking_status = "cancelled"
+    booking.trek.available_slots += booking.num_people
+
+    db.session.commit()
+
+    return jsonify({"message": "Booking cancelled successfully"}), 200

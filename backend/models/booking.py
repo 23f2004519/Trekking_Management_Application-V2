@@ -40,6 +40,7 @@ class Booking(db.Model):
             "booking_date": self.booking_date.isoformat(),
             "booking_status": self.booking_status,
             "payment_status": self.payment_status,
+            "trek_location": self.trek.location if self.trek else None,
         }
 
     def __repr__(self):

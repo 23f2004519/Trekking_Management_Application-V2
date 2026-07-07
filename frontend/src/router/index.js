@@ -25,7 +25,15 @@ import ManageUsers from '../views/admin/ManageUsers.vue'
 // Manage Bookings
 import ManageBookings from '../views/admin/ManageBookings.vue'
 
-// Define all application routes
+// Browse Treks
+import BrowseTreks from '../views/trekker/BrowseTreks.vue'
+
+// My Bookings
+import MyBookings from '../views/trekker/MyBookings.vue'
+
+
+
+// here we define all application routes
 const routes = [
   // Open login page by default
   {
@@ -100,6 +108,18 @@ const routes = [
       role: "trekker",
     },
   },
+  
+  {
+  path: '/trekker/browse',
+  component: BrowseTreks,
+  meta: { requiresAuth: true, role: 'trekker' }
+},
+{
+  path: '/trekker/bookings',
+  component: MyBookings,
+  meta: { requiresAuth: true, role: 'trekker' }
+},
+
 ];
 
 // Create router
