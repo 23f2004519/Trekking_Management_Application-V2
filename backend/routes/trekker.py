@@ -159,3 +159,20 @@ def update_profile():
     db.session.commit()
 
     return jsonify({"message": "Profile updated successfully", "user": user.to_dict()}), 200
+
+@trekker_bp.route("/export-csv", methods=["POST"])
+@jwt_required()
+def export_csv():
+    user = get_trekker()
+    if not user:
+        return jsonify({"message": "Trekker access required"}), 403
+
+    # celery_worker se celery object lo — wahan properly initialized hai
+    from celery_worker import celery as celery_app
+
+    task = celery_app.send_task("tasks.export_booking_csv", args=[user.id])
+
+    return jsonify({
+        "message": "CSV export started! You will receive an email shortly.",
+        "task_id": task.id
+    }), 202

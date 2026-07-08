@@ -12,7 +12,13 @@
 
     <div class="container mt-4">
 
-      <h4 class="mb-4">My Bookings</h4>
+      <!-- Export button header ke saath -->
+      <div class="d-flex justify-content-between align-items-center mb-4">
+        <h4>My Bookings</h4>
+        <button class="btn btn-success" @click="exportCSV">
+          Export as CSV
+        </button>
+      </div>
 
       <div v-if="successMessage" class="alert alert-success">{{ successMessage }}</div>
       <div v-if="errorMessage" class="alert alert-danger">{{ errorMessage }}</div>
@@ -56,7 +62,6 @@
                   </span>
                 </td>
                 <td>
-                  <!-- Sirf active booking cancel ho sakti hai -->
                   <button
                     v-if="booking.booking_status === 'booked'"
                     class="btn btn-danger btn-sm"
@@ -100,13 +105,21 @@ const fetchBookings = async () => {
 
 const cancelBooking = async (bookingId) => {
   if (!confirm('Are you sure you want to cancel this booking?')) return
-
   try {
     await api.put(`/trekker/bookings/${bookingId}/cancel`)
     successMessage.value = 'Booking cancelled successfully.'
     await fetchBookings()
   } catch (error) {
     errorMessage.value = error.response?.data?.message || 'Failed to cancel booking.'
+  }
+}
+
+const exportCSV = async () => {
+  try {
+    await api.post('/trekker/export-csv')
+    successMessage.value = 'CSV export started! You will receive an email shortly.'
+  } catch (error) {
+    errorMessage.value = 'Failed to start export. Please try again.'
   }
 }
 
