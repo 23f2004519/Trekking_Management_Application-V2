@@ -20,27 +20,58 @@ def get_trekker():
 @trekker_bp.route("/treks", methods=["GET"])
 @jwt_required()
 def get_available_treks():
-    # show only open treks available for booking 
+    import json
+    from extensions import redis_client
+
     search = request.args.get("search", "")
     difficulty = request.args.get("difficulty", "")
     location = request.args.get("location", "")
+
+    # Create a unique cache key based on search and filter values  // alag alag filterrs ke liye alag chache entries rhege
+    cache_key = (
+        f"treks:open:search={search}:difficulty={difficulty}:location={location}"
+    )
+
+    # Check whether data is already available in Redis
+    cached_data = redis_client.get(cache_key)
+    if cached_data:
+        # Cache Hit -return cached data without querying the database
+        return jsonify({
+            "treks": json.loads(cached_data),
+            "source": "cache"
+        }), 200
+
+    # Cache not found, fetch data from the database
     query = Trek.query.filter_by(status="open")
 
-    # Search filter — name ya location se
     if search:
         query = query.filter(
-            Trek.name.ilike(f"%{search}%") | Trek.location.ilike(f"%{search}%")
+            Trek.name.ilike(f"%{search}%") |
+            Trek.location.ilike(f"%{search}%")
         )
 
     if difficulty:
         query = query.filter_by(difficulty=difficulty)
 
     if location:
-        query = query.filter(Trek.location.ilike(f"%{location}%"))
+        query = query.filter(
+            Trek.location.ilike(f"%{location}%")
+        )
 
     treks = query.all()
-    return jsonify({"treks": [t.to_dict() for t in treks]}), 200
+    treks_data = [trek.to_dict() for trek in treks]
 
+    # Store the response in Redis for 5 minutes
+    redis_client.setex(
+        cache_key,
+        300,   # 5 minutes 
+        json.dumps(treks_data)
+    )
+
+    return jsonify({
+        "treks": treks_data,
+        "source": "database"
+    }), 200
 
 @trekker_bp.route("/bookings", methods=["GET"])
 @jwt_required()

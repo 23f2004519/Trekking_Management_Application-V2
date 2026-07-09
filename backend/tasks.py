@@ -32,13 +32,13 @@ def register_tasks(celery, app):
                 bookings = trek.bookings.filter_by(booking_status="booked").all()
                 for booking in bookings:
                     message = {
-                    "text": f"Trek Reminder! Dear {booking.user.name}, your trek '{trek.name}' starts tomorrow! Location: {trek.location}. Have a great trek! - TrekMate"
-                }
-                try:
-                    requests.post(GCHAT_WEBHOOK_URL, json=message)
-                    reminders_sent += 1
-                except Exception as e:
-                    print(f"Failed to send reminder: {e}")
+                        "text": f"Trek Reminder! Dear {booking.user.name}, your trek '{trek.name}' starts tomorrow! Location: {trek.location}. Have a great trek! - TrekMate"
+                    }
+                    try:
+                        requests.post(GCHAT_WEBHOOK_URL, json=message)
+                        reminders_sent += 1
+                    except Exception as e:
+                        print(f"Failed to send reminder: {e}")
 
         # Test message bhi bhejo — confirm karne ke liye
         test_message = {
@@ -61,8 +61,6 @@ def register_tasks(celery, app):
         from config import Config
 
         now = datetime.now(timezone.utc)
-        last_month = now.month - 1 if now.month > 1 else 12
-        last_month_year = now.year if now.month > 1 else now.year - 1
 
         # collect overall app stats
         total_bookings = Booking.query.count()
@@ -116,7 +114,6 @@ def register_tasks(celery, app):
         Export the user's booking history as a CSV file
         and send it by email.
         """
-    
         import csv
         import io
         from models.booking import Booking
@@ -130,16 +127,17 @@ def register_tasks(celery, app):
 
         bookings = Booking.query.filter_by(user_id=user_id).all()
 
-        # # Create CSV content in memory
+        # Create CSV content in memory
         output = io.StringIO()
         writer = csv.writer(output)
 
         # write csv header
-        writer.writerow(["Booking ID", "Trek Name", "Location", "People", "Amount", "Booking Date", "Status"])
+        writer.writerow(["User ID", "Booking ID", "Trek Name", "Location", "People", "Amount", "Booking Date", "Status"])
 
         # write booking records
         for booking in bookings:
             writer.writerow([
+                booking.user_id,
                 booking.id,
                 booking.trek.name if booking.trek else "",
                 booking.trek.location if booking.trek else "",

@@ -1,6 +1,7 @@
+
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
-from extensions import db
+from extensions import db, redis_client
 from models.user import User
 from models.trek import Trek
 from models.booking import Booking
@@ -83,6 +84,10 @@ def create_trek():
     db.session.add(trek)
     db.session.commit()
 
+    # Clear all cached trek listings
+    for key in redis_client.scan_iter("treks:open:*"):
+        redis_client.delete(key)
+        
     return jsonify({"message": "Trek created successfully", "trek": trek.to_dict()}), 201
 
 
@@ -112,6 +117,10 @@ def update_trek(trek_id):
 
     db.session.commit()
 
+    # Clear all cached trek listings
+    for key in redis_client.scan_iter("treks:open:*"):
+        redis_client.delete(key)
+
     return jsonify({"message": "Trek updated successfully", "trek": trek.to_dict()}), 200
 
 
@@ -128,6 +137,9 @@ def delete_trek(trek_id):
 
     db.session.delete(trek)
     db.session.commit()
+
+    for key in redis_client.scan_iter("treks:open:*"):
+        redis_client.delete(key)
 
     return jsonify({"message": "Trek deleted successfully"}), 200
 
