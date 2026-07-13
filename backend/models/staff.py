@@ -39,7 +39,7 @@ class StaffProfile(db.Model):
             "phone": self.user.phone if self.user else None,
             "experience": self.experience,
             "specialization": self.specialization,
-            "status": self.status,
+            "status": "active" if (self.user.is_active if self.user else True) else "blacklisted",
         }
 
     def __repr__(self):

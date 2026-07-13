@@ -15,8 +15,8 @@ def get_staff_profile():
 
     user = User.query.get(int(current_user_id))
 
-    # Only staff members are allowed
-    if not user or user.role != "staff":
+    # Only staff members are allowed and must be active
+    if not user or user.role != "staff" or not user.is_active:
         return None, None
 
     # Fetch staff profile linked with current user
@@ -117,7 +117,39 @@ def update_trek(trek_id):
 
     db.session.commit()
 
+
+    # Clear all cached trek listings and dashboard statistics
+    from extensions import redis_client
+    for key in redis_client.scan_iter("treks:open:*"):
+        redis_client.delete(key)
+    redis_client.delete("admin:dashboard")
+
+
     return jsonify({
         "message": "Trek updated successfully",
         "trek": trek.to_dict()
+    }), 200
+
+
+@staff_bp.route("/profile", methods=["PUT"])
+@jwt_required()
+def update_profile():
+    user, staff = get_staff_profile()
+    if not staff:
+        return jsonify({"message": "Staff access required"}), 403
+
+    data = request.get_json()
+    if not data:
+        return jsonify({"message": "Invalid data"}), 400
+
+    if "name" in data:
+        user.name = data["name"]
+    if "phone" in data:
+        user.phone = data["phone"]
+
+    db.session.commit()
+
+    return jsonify({
+        "message": "Profile updated successfully",
+        "user": user.to_dict()
     }), 200

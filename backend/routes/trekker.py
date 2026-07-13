@@ -12,7 +12,7 @@ def get_trekker():
     """Fetch current logged-in trekker"""
     current_user_id = get_jwt_identity()
     user = User.query.get(int(current_user_id))
-    if not user or user.role != "trekker":
+    if not user or user.role != "trekker" or not user.is_active:
         return None
     return user
 
@@ -79,12 +79,30 @@ def get_my_bookings():
     user = get_trekker()
     if not user:
         return jsonify({"message": "Trekker access required"}), 403
+    
+
+    import json
+    from extensions import redis_client
+
+    cache_key = f"trekker:bookings:user_id={user.id}"
+    cached_data = redis_client.get(cache_key)
+    if cached_data:
+        return jsonify({
+            "bookings": json.loads(cached_data),
+            "source": "cache"
+        }), 200
+
 
     bookings = Booking.query.filter_by(user_id=user.id).order_by(
         Booking.booking_date.desc()
     ).all()
 
-    return jsonify({"bookings": [b.to_dict() for b in bookings]}), 200
+    bookings_data = [b.to_dict() for b in bookings]
+
+    # Cache user bookings for 5 minutes
+    redis_client.setex(cache_key, 300, json.dumps(bookings_data))
+
+    return jsonify({"bookings": bookings_data, "source": "database"}), 200
 
 
 @trekker_bp.route("/bookings", methods=["POST"])
@@ -137,6 +155,14 @@ def book_trek():
     db.session.add(booking)
     db.session.commit()
 
+    # Cache Invalidation on booking change
+    from extensions import redis_client
+    redis_client.delete(f"trekker:bookings:user_id={user.id}")
+    redis_client.delete("admin:dashboard")
+    for key in redis_client.scan_iter("treks:open:*"):
+        redis_client.delete(key)
+
+
     return jsonify({"message": "Trek booked successfully!", "booking": booking.to_dict()}), 201
 
 
@@ -159,6 +185,14 @@ def cancel_booking(booking_id):
     booking.trek.available_slots += booking.num_people
 
     db.session.commit()
+
+    # Cache Invalidation on booking change
+    from extensions import redis_client
+    redis_client.delete(f"trekker:bookings:user_id={user.id}")
+    redis_client.delete("admin:dashboard")
+    for key in redis_client.scan_iter("treks:open:*"):
+        redis_client.delete(key)
+
 
     return jsonify({"message": "Booking cancelled successfully"}), 200
 
@@ -207,3 +241,40 @@ def export_csv():
         "message": "CSV export started! You will receive an email shortly.",
         "task_id": task.id
     }), 202
+
+@trekker_bp.route("/export-status", methods=["GET"])
+@jwt_required()
+def export_status():
+    user = get_trekker()
+    if not user:
+        return jsonify({"message": "Trekker access required"}), 403
+
+    import os
+    cwd = os.getcwd()
+    exports_dir = "exports" if (cwd.endswith("backend") or "/backend" in cwd) else "backend/exports"
+    file_path = os.path.join(exports_dir, f"booking_history_{user.id}.csv")
+    if os.path.exists(file_path):
+        return jsonify({"status": "ready"}), 200
+    return jsonify({"status": "pending"}), 200
+
+
+@trekker_bp.route("/download-csv", methods=["GET"])
+@jwt_required()
+def download_csv():
+    user = get_trekker()
+    if not user:
+        return jsonify({"message": "Trekker access required"}), 403
+
+    import os
+    from flask import send_file
+    cwd = os.getcwd()
+    exports_dir = "exports" if (cwd.endswith("backend") or "/backend" in cwd) else "backend/exports"
+    file_path = os.path.join(exports_dir, f"booking_history_{user.id}.csv")
+    if os.path.exists(file_path):
+        return send_file(
+            os.path.abspath(file_path),
+            mimetype="text/csv",
+            as_attachment=True,
+            download_name="booking_history.csv"
+        )
+    return jsonify({"message": "CSV file not ready or not found"}), 404
