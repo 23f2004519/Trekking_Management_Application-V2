@@ -271,7 +271,11 @@ Some additional features that can be implemented in future versions include:
 # Author
 
 **Rizwana Firdoushi**
+
 BS Degree in Data Science and Applications
+
 Indian Institute of Technology Madras(IITM)
+
 Roll Number: **23f2004519**
+
 Email: **23f2004519@ds.study.iitm.ac.in**
