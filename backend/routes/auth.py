@@ -76,5 +76,7 @@ def get_current_user():
 
     if not user:
         return jsonify({"message": "User not found"}), 404
+    if not user.is_active:
+        return jsonify({"message": "Your account has been deactivated"}), 403
 
     return jsonify({"user": user.to_dict()}), 200

@@ -15,7 +15,7 @@ def admin_required():
 
     current_user_id = get_jwt_identity()                                    # current user id from jwt token
     user = User.query.get(int(current_user_id))                             # find user in database
-    if not user or user.role != "admin":
+    if not user or user.role != "admin" or not user.is_active:
         return None, jsonify({"message": "Admin access required"}), 403
     return user, None, None
 
@@ -97,6 +97,13 @@ def create_trek():
             end_date = datetime.strptime(data["end_date"], "%Y-%m-%d").date()
         except Exception:
             pass
+    try:
+        total_slots = int(data.get("total_slots", 20))
+    except (ValueError, TypeError):
+        return jsonify({"message": "Total slots must be an integer"}), 400
+
+    if total_slots < 0:
+        return jsonify({"message": "Total slots cannot be negative"}), 400
 
 
     trek = Trek(
@@ -106,8 +113,8 @@ def create_trek():
         difficulty=data.get("difficulty", "Moderate"),
         duration_days=data["duration_days"],
         price=data.get("price", 0.0),
-        total_slots=data.get("total_slots", 20),
-        available_slots=data.get("total_slots", 20),
+        total_slots=total_slots,
+        available_slots=total_slots,
         start_date=start_date,
         end_date=end_date,
         status="pending",
@@ -143,9 +150,38 @@ def update_trek(trek_id):
     trek.difficulty = data.get("difficulty", trek.difficulty)
     trek.duration_days = data.get("duration_days", trek.duration_days)
     trek.price = data.get("price", trek.price)
-    trek.total_slots = data.get("total_slots", trek.total_slots)
     trek.status = data.get("status", trek.status)
     trek.assigned_staff_id = data.get("assigned_staff_id", trek.assigned_staff_id)
+
+    old_total_slots = trek.total_slots
+    old_available_slots = trek.available_slots
+    booked_slots = old_total_slots - old_available_slots
+
+    if "total_slots" in data:
+        try:
+            new_total_slots = int(data["total_slots"])
+        except (ValueError, TypeError):
+            return jsonify({"message": "Total slots must be an integer"}), 400
+
+        if new_total_slots < 0:
+            return jsonify({"message": "Total slots cannot be negative"}), 400
+        if new_total_slots < booked_slots:
+            return jsonify({"message": f"Cannot reduce total slots below currently booked slots ({booked_slots})"}), 400
+        
+        trek.total_slots = new_total_slots
+        trek.available_slots = new_total_slots - booked_slots
+
+    if "available_slots" in data:
+        try:
+            new_available_slots = int(data["available_slots"])
+        except (ValueError, TypeError):
+            return jsonify({"message": "Available slots must be an integer"}), 400
+
+        if new_available_slots < 0:
+            return jsonify({"message": "Available slots cannot be negative"}), 400
+        if new_available_slots > trek.total_slots:
+            return jsonify({"message": "Available slots cannot exceed total slots"}), 400
+        trek.available_slots = new_available_slots
 
     from datetime import datetime
     if "start_date" in data:
@@ -172,6 +208,8 @@ def update_trek(trek_id):
     # Clear all cached trek listings and dashboard stats
     for key in redis_client.scan_iter("treks:open:*"):
         redis_client.delete(key)
+    for key in redis_client.scan_iter("trekker:bookings:user_id=*"):        
+        redis_client.delete(key)
     redis_client.delete("admin:dashboard")
 
     return jsonify({"message": "Trek updated successfully", "trek": trek.to_dict()}), 200
@@ -187,12 +225,17 @@ def delete_trek(trek_id):
     trek = Trek.query.get(trek_id)
     if not trek:
         return jsonify({"message": "Trek not found"}), 404
+    # Prevent deletion if bookings or participants exist
+    if trek.bookings.count() > 0:
+        return jsonify({"message": "Cannot delete trek because there are active or cancelled bookings associated with it."}), 400
 
     db.session.delete(trek)
     db.session.commit()
 
     # Clear all cached trek listings and dashboard stats
     for key in redis_client.scan_iter("treks:open:*"):
+        redis_client.delete(key)
+    for key in redis_client.scan_iter("trekker:bookings:user_id=*"):        
         redis_client.delete(key)
     redis_client.delete("admin:dashboard")
     return jsonify({"message": "Trek deleted successfully"}), 200
@@ -227,6 +270,13 @@ def toggle_user_active(user_id):
         target_user.staff_profile.status = "active" if target_user.is_active else "blacklisted"
 
     db.session.commit()
+
+    # Clear cached dashboard and trekker bookings since active users count or status changed
+    for key in redis_client.scan_iter("trekker:bookings:user_id=*"):
+        redis_client.delete(key)
+    for key in redis_client.scan_iter("treks:open:*"):
+        redis_client.delete(key)
+    redis_client.delete("admin:dashboard")
 
     # Status message     
     status_text = "activated" if target_user.is_active else "blacklisted"
@@ -283,9 +333,13 @@ def create_staff():
     db.session.add(staff_profile)
     db.session.commit()
 
-        # Invalidate dashboard cache since staff count increased
+        # Invalidate dashboard, open treks, and trekker bookings cache
     from extensions import redis_client
     redis_client.delete("admin:dashboard")
+    for key in redis_client.scan_iter("treks:open:*"):
+        redis_client.delete(key)
+    for key in redis_client.scan_iter("trekker:bookings:user_id=*"):
+        redis_client.delete(key)
 
     return jsonify({"message": "Staff created successfully", "staff": staff_profile.to_dict()}), 201
 
@@ -497,4 +551,4 @@ def get_latest_report():
 
     # Return HTML directly so they can view it in the browser
     from flask import Response
-    return Response(html_report, mimetype="text/html")
+    return Response(html_report, mimetype="text/html"), 200

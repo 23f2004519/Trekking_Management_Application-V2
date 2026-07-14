@@ -114,7 +114,15 @@ def book_trek():
 
     data = request.get_json()
     trek_id = data.get("trek_id")
-    num_people = data.get("num_people", 1)
+    num_people_val = data.get("num_people", 1)
+
+    try:
+        num_people = int(num_people_val)
+    except (ValueError, TypeError):
+        return jsonify({"message": "Number of people must be an integer"}), 400
+
+    if num_people <= 0:
+        return jsonify({"message": "Number of people must be at least 1"}), 400
 
     if not trek_id:
         return jsonify({"message": "Trek ID is required"}), 400
@@ -122,21 +130,42 @@ def book_trek():
     trek = Trek.query.get(trek_id)
     if not trek:
         return jsonify({"message": "Trek not found"}), 404
-
     
     if trek.status != "open":
         return jsonify({"message": "This trek is not open for booking"}), 400
-
-
-    if trek.available_slots < num_people:
-        return jsonify({"message": "Not enough slots available"}), 400
-
-    
+   
     existing_booking = Booking.query.filter_by(
         user_id=user.id, trek_id=trek_id
     ).first()
     if existing_booking:
-        return jsonify({"message": "You have already booked this trek"}), 409
+        if existing_booking.booking_status == "booked":        
+            return jsonify({"message": "You have already booked this trek"}), 409
+
+        
+        # If cancelled, allow re-activation
+        if trek.available_slots < num_people:
+            return jsonify({"message": "Not enough slots available"}), 400
+
+        existing_booking.booking_status = "booked"
+        existing_booking.num_people = num_people
+        existing_booking.total_amount = trek.price * num_people
+        
+        # Reduce available slots after successful booking
+        trek.available_slots -= num_people
+        db.session.commit()
+
+        # Cache Invalidation on booking change
+        from extensions import redis_client
+        redis_client.delete(f"trekker:bookings:user_id={user.id}")
+        redis_client.delete("admin:dashboard")
+        for key in redis_client.scan_iter("treks:open:*"):
+            redis_client.delete(key)
+
+        return jsonify({"message": "Trek booked successfully!", "booking": existing_booking.to_dict()}), 201
+
+    if trek.available_slots < num_people:
+        return jsonify({"message": "Not enough slots available"}), 400
+
 
     total_amount = trek.price * num_people
 
@@ -180,9 +209,13 @@ def cancel_booking(booking_id):
     if booking.booking_status == "cancelled":
         return jsonify({"message": "Booking is already cancelled"}), 400
 
-    # Increase available slots
+    # Increase available slots safely without exceeding total slots
     booking.booking_status = "cancelled"
-    booking.trek.available_slots += booking.num_people
+    new_slots = booking.trek.available_slots + booking.num_people
+    if new_slots > booking.trek.total_slots:
+        booking.trek.available_slots = booking.trek.total_slots
+    else:
+        booking.trek.available_slots = new_slots
 
     db.session.commit()
 
@@ -222,6 +255,11 @@ def update_profile():
         user.phone = data["phone"]
 
     db.session.commit()
+    # Clear cached dashboard and bookings to reflect profile changes
+    from extensions import redis_client
+    redis_client.delete("admin:dashboard")
+    for key in redis_client.scan_iter("trekker:bookings:user_id=*"):
+        redis_client.delete(key)
 
     return jsonify({"message": "Profile updated successfully", "user": user.to_dict()}), 200
 

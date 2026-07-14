@@ -17,3 +17,13 @@ dist/
 
 # Redis
 dump.rdb
+
+
+__pycache__/
+*.pyc
+backend/exports/
+backend/logs/
+backend/reports/
+
+*.csv
+*.log

@@ -1,0 +1,1401 @@
+openapi: 3.0.3
+info:
+  title: TrekMate API
+  description: API documentation for TrekMate, a trekking management platform built for IIT Madras MAD-II.
+  version: 1.0.0
+servers:
+  - url: http://localhost:5000
+    description: Local development Flask server
+tags:
+  - name: Authentication
+    description: User signup, login, and profile operations
+  - name: Admin
+    description: Overall platform management, treks creation, users management, and reporting
+  - name: Staff
+    description: Assigned trek overview and status update routes for field guides
+  - name: Trekker
+    description: Exploration, booking, profile, and CSV exports for trekking customers
+  - name: Utility
+    description: Diagnostic and health check routes
+paths:
+  /api/auth/register:
+    post:
+      tags:
+        - Authentication
+      summary: Register a new trekker
+      description: Allows a customer to sign up for a trekker account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Account created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Account created successfully
+                  user:
+                    $ref: '#/components/schemas/User'
+        '400':
+          description: Missing required fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Email already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/auth/login:
+    post:
+      tags:
+        - Authentication
+      summary: User login
+      description: Authenticates user credentials and issues a JWT token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: Missing email or password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Invalid email or password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Account is deactivated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/auth/me:
+    get:
+      tags:
+        - Authentication
+      summary: Fetch current user profile
+      description: Returns details of the currently logged-in user.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Current user profile details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+        '401':
+          description: Unauthorized or missing/invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/admin/dashboard:
+    get:
+      tags:
+        - Admin
+      summary: Admin dashboard statistics
+      description: Returns overall metrics and recent bookings. Results are cached in Redis.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Summary stats and recent bookings list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - Admin access required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/admin/treks:
+    get:
+      tags:
+        - Admin
+      summary: List all treks
+      description: Retrieves a complete list of all trek trips in the database.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: A list of treks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  treks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Trek'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      tags:
+        - Admin
+      summary: Create a new trek
+      description: Adds a new trek in pending status and clears cached trek results.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+                - location
+                - duration_days
+                - price
+                - total_slots
+                - start_date
+                - end_date
+              properties:
+                name:
+                  type: string
+                  example: Roopkund Trek
+                location:
+                  type: string
+                  example: Uttarakhand
+                duration_days:
+                  type: integer
+                  example: 6
+                description:
+                  type: string
+                  example: Scenic high-altitude glacial lake trek.
+                difficulty:
+                  type: string
+                  example: Hard
+                price:
+                  type: number
+                  format: float
+                  example: 9500.00
+                total_slots:
+                  type: integer
+                  example: 15
+                start_date:
+                  type: string
+                  format: date
+                  example: "2026-10-10"
+                end_date:
+                  type: string
+                  format: date
+                  example: "2026-10-16"
+      responses:
+        '201':
+          description: Trek created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Trek created successfully
+                  trek:
+                    $ref: '#/components/schemas/Trek'
+        '400':
+          description: Missing required fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/admin/treks/{trek_id}:
+    put:
+      tags:
+        - Admin
+      summary: Update a trek
+      description: Modifies details of an existing trek and clears associated Redis caches.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: trek_id
+          in: path
+          required: true
+          description: Unique ID of the trek to modify
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  example: Roopkund Trek
+                location:
+                  type: string
+                  example: Uttarakhand
+                duration_days:
+                  type: integer
+                  example: 6
+                description:
+                  type: string
+                  example: Updated trek description
+                difficulty:
+                  type: string
+                  example: Hard
+                price:
+                  type: number
+                  format: float
+                  example: 9800.00
+                total_slots:
+                  type: integer
+                  example: 15
+                start_date:
+                  type: string
+                  format: date
+                  example: "2026-10-10"
+                end_date:
+                  type: string
+                  format: date
+                  example: "2026-10-16"
+                status:
+                  type: string
+                  enum: [pending, open, closed, completed, cancelled]
+                  example: open
+                assigned_staff_id:
+                  type: integer
+                  nullable: true
+                  example: 1
+      responses:
+        '200':
+          description: Trek updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Trek updated successfully
+                  trek:
+                    $ref: '#/components/schemas/Trek'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Trek not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - Admin
+      summary: Delete a trek
+      description: Deletes a trek from the database and clears the Redis cache.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: trek_id
+          in: path
+          required: true
+          description: Unique ID of the trek to delete
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Trek deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Trek not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/admin/users:
+    get:
+      tags:
+        - Admin
+      summary: List all trekkers
+      description: Fetches a list of all registered trekker customer accounts.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: A list of users
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  users:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/User'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/admin/users/{user_id}/toggle-active:
+    put:
+      tags:
+        - Admin
+      summary: Toggle user active status
+      description: Activates or deactivates (blacklists) a trekker account.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          description: Unique ID of the user to toggle
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: User status updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: User blacklisted successfully
+                  user:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                        example: 3
+                      is_active:
+                        type: boolean
+                        example: false
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/admin/staff:
+    get:
+      tags:
+        - Admin
+      summary: List all field guide staff profiles
+      description: Returns all guides along with their background parameters.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: List of guides
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  staff:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StaffProfile'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      tags:
+        - Admin
+      summary: Register a new staff profile
+      description: Creates both a base user with the staff role and an associated professional staff profile.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+                - email
+                - password
+                - phone
+                - experience
+                - specialization
+              properties:
+                name:
+                  type: string
+                  example: Steve Guide
+                email:
+                  type: string
+                  example: steve@trekmate.com
+                password:
+                  type: string
+                  example: Password123
+                phone:
+                  type: string
+                  example: "9812738210"
+                experience:
+                  type: integer
+                  example: 5
+                specialization:
+                  type: string
+                  example: Rock Climbing
+      responses:
+        '201':
+          description: Staff profile created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Staff created successfully
+                  staff:
+                    $ref: '#/components/schemas/StaffProfile'
+        '400':
+          description: Missing required fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Email already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/admin/treks/{trek_id}/assign-staff:
+    put:
+      tags:
+        - Admin
+      summary: Assign field guide to a trek
+      description: Links a specific staff profile to a trekking trip.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: trek_id
+          in: path
+          required: true
+          description: Unique ID of the trek
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - staff_profile_id
+              properties:
+                staff_profile_id:
+                  type: integer
+                  example: 1
+      responses:
+        '200':
+          description: Staff guide assigned successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Staff assigned successfully
+                  trek:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                        example: 1
+                      assigned_staff_id:
+                        type: integer
+                        example: 1
+        '404':
+          description: Trek or staff profile not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/admin/bookings:
+    get:
+      tags:
+        - Admin
+      summary: List all user bookings
+      description: Returns a complete list of all bookings in the system.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: List of bookings
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  bookings:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Booking'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/admin/reports:
+    get:
+      tags:
+        - Admin
+      summary: List generated reports
+      description: Returns filenames of previously compiled monthly report HTML documents.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: List of report file names
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reports:
+                    type: array
+                    items:
+                      type: string
+                    example: ["monthly_report_2026_07.html"]
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/admin/reports/latest:
+    get:
+      tags:
+        - Admin
+      summary: Compile and view latest report
+      description: Triggers synchronous generation of the latest report and returns raw HTML content.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Generated HTML report
+          content:
+            text/html:
+              schema:
+                type: string
+                example: "<html>...</html>"
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/staff/dashboard:
+    get:
+      tags:
+        - Staff
+      summary: Staff dashboard details
+      description: Returns logged-in staff member profile metrics and their assigned treks.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  staff_name:
+                    type: string
+                    example: Steve Guide
+                  assigned_treks_count:
+                    type: integer
+                    example: 1
+                  total_participants:
+                    type: integer
+                    example: 2
+                  ongoing_treks_count:
+                    type: integer
+                    example: 1
+                  assigned_treks:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                          example: 2
+                        name:
+                          type: string
+                          example: Roopkund Trek
+                        location:
+                          type: string
+                          example: Uttarakhand
+                        status:
+                          type: string
+                          example: open
+                        available_slots:
+                          type: integer
+                          example: 15
+                        total_slots:
+                          type: integer
+                          example: 15
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - Staff access required or inactive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/staff/treks/{trek_id}:
+    get:
+      tags:
+        - Staff
+      summary: Get assigned trek participants
+      description: Fetches deep details of an assigned trek, listing all customer bookings and people counts.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: trek_id
+          in: path
+          required: true
+          description: Unique ID of the trek
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Trek details and participant list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  trek:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                        example: 2
+                      name:
+                        type: string
+                        example: Roopkund Trek
+                      location:
+                        type: string
+                        example: Uttarakhand
+                      status:
+                        type: string
+                        example: open
+                  participants:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Booking'
+        '403':
+          description: Forbidden - Staff not assigned to this trek
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags:
+        - Staff
+      summary: Update trek status or slots
+      description: Allows an assigned field guide to change the operational state or adjust slot metrics.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: trek_id
+          in: path
+          required: true
+          description: Unique ID of the trek to update
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum: [pending, open, closed, completed, cancelled]
+                  example: completed
+                available_slots:
+                  type: integer
+                  example: 12
+      responses:
+        '200':
+          description: Trek updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Trek updated successfully
+                  trek:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                        example: 2
+                      status:
+                        type: string
+                        example: completed
+                      available_slots:
+                        type: integer
+                        example: 12
+        '403':
+          description: Forbidden - Staff not assigned to this trek
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/staff/profile:
+    get:
+      tags:
+        - Staff
+      summary: View guide profile
+      description: Retrieves authentication profile of the current staff member.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: User object
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+    put:
+      tags:
+        - Staff
+      summary: Edit guide profile details
+      description: Updates basic contact parameters for the logged-in staff.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  example: Steve A. Guide
+                phone:
+                  type: string
+                  example: "9998887776"
+      responses:
+        '200':
+          description: Profile updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Profile updated successfully
+                  user:
+                    $ref: '#/components/schemas/User'
+
+  /api/trekker/treks:
+    get:
+      tags:
+        - Trekker
+      summary: Search and filter available treks
+      description: Returns all visible open trekking trips matching query filters. Cached in Redis.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: Search term matching trek title or details
+          schema:
+            type: string
+        - name: difficulty
+          in: query
+          required: false
+          description: Exact matching trek difficulty tier
+          schema:
+            type: string
+        - name: location
+          in: query
+          required: false
+          description: Location filter string
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List of matched treks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  treks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Trek'
+                  source:
+                    type: string
+                    example: database
+
+  /api/trekker/bookings:
+    get:
+      tags:
+        - Trekker
+      summary: List trekker's own bookings
+      description: Returns the logged-in trekker's active and historical reservation files. Cached in Redis.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: List of bookings
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  bookings:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Booking'
+                  source:
+                    type: string
+                    example: database
+    post:
+      tags:
+        - Trekker
+      summary: Book a trekking trip
+      description: Registers a new booking for specified people count. Subtracts slots and clears Redis caches.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - trek_id
+                - num_people
+              properties:
+                trek_id:
+                  type: integer
+                  example: 2
+                num_people:
+                  type: integer
+                  example: 2
+      responses:
+        '201':
+          description: Booking successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Trek booked successfully!
+                  booking:
+                    $ref: '#/components/schemas/Booking'
+        '400':
+          description: Not enough slots available or bad body structure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Already booked this trek
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/trekker/bookings/{booking_id}/cancel:
+    put:
+      tags:
+        - Trekker
+      summary: Cancel a booking
+      description: Cancels a trek booking, refunds the user slot space, and invalidates Redis caches.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: booking_id
+          in: path
+          required: true
+          description: Unique ID of the booking to cancel
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Booking cancelled successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '404':
+          description: Booking not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/trekker/profile:
+    get:
+      tags:
+        - Trekker
+      summary: View trekker profile
+      description: Retrieves profile parameters of the logged-in trekker.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+    put:
+      tags:
+        - Trekker
+      summary: Edit trekker profile
+      description: Updates basic contact parameters for the logged-in trekker.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  example: Johnathan Trekker
+                phone:
+                  type: string
+                  example: "9991112222"
+      responses:
+        '200':
+          description: Profile updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Profile updated successfully
+                  user:
+                    $ref: '#/components/schemas/User'
+
+  /api/trekker/export-csv:
+    post:
+      tags:
+        - Trekker
+      summary: Export booking history to CSV (Background Task)
+      description: Triggers a Celery background task to build a CSV file and email it to the user.
+      security:
+        - BearerAuth: []
+      responses:
+        '202':
+          description: CSV compilation task accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: CSV export started! You will receive an email shortly.
+                  task_id:
+                    type: string
+                    example: "8b5f3a1d-724e-4e31-89d2-f67d4f9b8c1a"
+
+  /api/trekker/export-status:
+    get:
+      tags:
+        - Trekker
+      summary: Check CSV export status
+      description: Audits local file system logs to see if the user's booking history CSV file is compiled.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Status of the export file
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [ready, pending]
+                    example: ready
+
+  /api/trekker/download-csv:
+    get:
+      tags:
+        - Trekker
+      summary: Download historical CSV file
+      description: Serves the static CSV file of the trekker's historical bookings from the local file storage directory.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: CSV file download stream
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+
+  /api/health:
+    get:
+      tags:
+        - Utility
+      summary: Operational health check
+      description: Simple public endpoint to confirm api framework operation.
+      responses:
+        '200':
+          description: Operational check status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  message:
+                    type: string
+                    example: TrekMate API is running!
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 3
+        name:
+          type: string
+          example: Alex Mercer
+        email:
+          type: string
+          example: alex@gmail.com
+        role:
+          type: string
+          enum: [admin, staff, trekker]
+          example: trekker
+        phone:
+          type: string
+          nullable: true
+          example: "9812739210"
+        is_active:
+          type: boolean
+          example: true
+
+    StaffProfile:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        user_id:
+          type: integer
+          example: 2
+        name:
+          type: string
+          example: Steve Guide
+        email:
+          type: string
+          example: steve@trekmate.com
+        phone:
+          type: string
+          example: "9812738210"
+        experience:
+          type: integer
+          example: 5
+        specialization:
+          type: string
+          example: Rock Climbing
+        status:
+          type: string
+          enum: [active, inactive]
+          example: active
+
+    Trek:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 2
+        name:
+          type: string
+          example: Roopkund Trek
+        location:
+          type: string
+          example: Uttarakhand
+        duration_days:
+          type: integer
+          example: 6
+        description:
+          type: string
+          example: Scenic high-altitude glacial lake trek.
+        difficulty:
+          type: string
+          example: Hard
+        price:
+          type: number
+          format: float
+          example: 9800.00
+        total_slots:
+          type: integer
+          example: 15
+        available_slots:
+          type: integer
+          example: 15
+        start_date:
+          type: string
+          format: date
+          example: "2026-10-10"
+        end_date:
+          type: string
+          format: date
+          example: "2026-10-16"
+        status:
+          type: string
+          enum: [pending, open, closed, completed, cancelled]
+          example: open
+        assigned_staff_id:
+          type: integer
+          nullable: true
+          example: 1
+
+    Booking:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        user_id:
+          type: integer
+          example: 3
+        trek_id:
+          type: integer
+          example: 2
+        num_people:
+          type: integer
+          example: 2
+        total_amount:
+          type: number
+          format: float
+          example: 19600.00
+        booking_status:
+          type: string
+          enum: [booked, completed, cancelled]
+          example: booked
+        booking_date:
+          type: string
+          format: date
+          example: "2026-07-13"
+        payment_status:
+          type: string
+          enum: [pending, completed, refunded]
+          example: pending
+
+    RegisterRequest:
+      type: object
+      required:
+        - name
+        - email
+        - password
+      properties:
+        name:
+          type: string
+          example: Jane Doe
+        email:
+          type: string
+          example: jane@example.com
+        password:
+          type: string
+          example: SecurePassword123
+        phone:
+          type: string
+          example: "9876543210"
+
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          example: admin@trekmate.com
+        password:
+          type: string
+          example: Admin@123
+
+    LoginResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Login successful
+        access_token:
+          type: string
+          example: eyJhbGciOiJIUzI1NiIsInR5cCI...
+        user:
+          $ref: '#/components/schemas/User'
+
+    DashboardResponse:
+      type: object
+      properties:
+        total_treks:
+          type: integer
+          example: 5
+        total_users:
+          type: integer
+          example: 12
+        total_staff:
+          type: integer
+          example: 3
+        total_bookings:
+          type: integer
+          example: 18
+        recent_bookings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Booking'
+
+    SuccessResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Operation completed successfully.
+
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Invalid input details provided.

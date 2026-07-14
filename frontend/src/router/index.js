@@ -1,38 +1,30 @@
 import { createRouter, createWebHistory } from "vue-router";
 
-// Import all pages
+// here we Import all pages
 import LoginPage from "../views/LoginPage.vue";
 import RegisterPage from "../views/RegisterPage.vue";
 
 // Admin page
 import AdminDashboard from "../views/admin/AdminDashboard.vue";
+import ManageTreks from '../views/admin/ManageTreks.vue'
+import ManageStaff from '../views/admin/ManageStaff.vue'
+import ManageUsers from '../views/admin/ManageUsers.vue'
+import ManageBookings from '../views/admin/ManageBookings.vue'
+
 
 // Staff page
 import StaffDashboard from "../views/staff/StaffDashboard.vue";
+import MyTreks from "../views/staff/MyTreks.vue";
+import Participants from "../views/staff/Participants.vue";
+import Profile from "../views/staff/Profile.vue";
 
 // Trekker page
 import TrekkerDashboard from "../views/trekker/TrekkerDashboard.vue";
-
-// Manage Trek page
-import ManageTreks from '../views/admin/ManageTreks.vue'
-
-// Manage Staff page
-import ManageStaff from '../views/admin/ManageStaff.vue'
-
-// Manage Users
-import ManageUsers from '../views/admin/ManageUsers.vue'
-
-// Manage Bookings
-import ManageBookings from '../views/admin/ManageBookings.vue'
-
-// Browse Treks
 import BrowseTreks from '../views/trekker/BrowseTreks.vue'
-
-// My Bookings
 import MyBookings from '../views/trekker/MyBookings.vue'
-
-// My Profile
 import MyProfile from '../views/trekker/MyProfile.vue'
+
+
 
 // here we define all application routes
 const routes = [
@@ -52,7 +44,7 @@ const routes = [
     component: RegisterPage,
   },
 
-  // Admin dashboard
+  // Admin dashboard....
   {
     path: "/admin/dashboard",
     component: AdminDashboard,
@@ -90,7 +82,7 @@ const routes = [
   meta: { requiresAuth: true, role: 'admin' }
 },
 
-  // Staff dashboard
+  // Staff dashboard....
   {
     path: "/staff/dashboard",
     component: StaffDashboard,
@@ -100,7 +92,33 @@ const routes = [
     },
   },
 
-  // Trekker dashboard
+  {
+        path: "/staff/treks",
+    component: MyTreks,
+    meta: {
+      requiresAuth: true,
+      role: "staff",
+    },
+  },
+  {
+    path: "/staff/participants",
+    component: Participants,
+    meta: {
+      requiresAuth: true,
+      role: "staff",
+    },
+  },
+  {
+    path: "/staff/profile",
+    component: Profile,
+    meta: {
+      requiresAuth: true,
+      role: "staff",
+    },
+  },
+
+
+  // Trekker dashboard....
   {
     path: "/trekker/dashboard",
     component: TrekkerDashboard,

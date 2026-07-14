@@ -40,9 +40,10 @@ def get_dashboard():
     # Count total booked participants from assigned treks
     total_participants = 0
     for trek in assigned_treks:
-        total_participants += trek.bookings.filter_by(
-            booking_status="booked"
-        ).count()
+        total_participants += db.session.query(db.func.sum(Booking.num_people)).filter(
+            Booking.trek_id == trek.id,
+            Booking.booking_status == "booked"
+        ).scalar() or 0
 
     # Find currently open treks
     ongoing_treks = [
@@ -113,14 +114,25 @@ def update_trek(trek_id):
         trek.status = data["status"]
 
     if "available_slots" in data:
-        trek.available_slots = data["available_slots"]
+        try:
+            new_available_slots = int(data["available_slots"])
+        except (ValueError, TypeError):
+            return jsonify({"message": "Available slots must be an integer"}), 400
+
+        if new_available_slots < 0:
+            return jsonify({"message": "Available slots cannot be negative"}), 400
+        if new_available_slots > trek.total_slots:
+            return jsonify({"message": "Available slots cannot exceed total slots"}), 400
+        trek.available_slots = new_available_slots
 
     db.session.commit()
 
 
-    # Clear all cached trek listings and dashboard statistics
+        # Clear all cached trek listings, dashboard statistics, and bookings
     from extensions import redis_client
     for key in redis_client.scan_iter("treks:open:*"):
+        redis_client.delete(key)
+    for key in redis_client.scan_iter("trekker:bookings:user_id=*"):        
         redis_client.delete(key)
     redis_client.delete("admin:dashboard")
 
